@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Weather Forecast</title>
+  <style>
+    :root {
+      --glass-bg: rgba(255,255,255,0.1);
+      --glass-border: rgba(255,255,255,0.24);
+      --accent-color: #6366f1;
+      --text-main: #f8fafc;
+    }
+
+    * { box-sizing:border-box; }
+    
+    body {
+      margin:0;
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      min-height:100vh;
+      background:#0f172a url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="3"/></filter><rect width="100%" height="100%" filter="url(%23noise)" opacity="0.08"/></svg>');
+      display:flex;justify-content:center;align-items:center;
+    }
+
+    .container {
+      width:95%;max-width:500px;
+      background:var(--glass-bg);
+      border:1px solid var(--glass-border);
+      backdrop-filter:blur(20px);
+      -webkit-backdrop-filter:blur(20px);
+      border-radius:24px;
+      padding:2rem;
+    }
+
+    h1{text-align:center;margin-bottom:1.5rem;color:#fff}
+
+    .search-box {
+      display:flex;gap:0.75rem;margin-bottom:1.5rem
+    }
+    
+    input[type="text"] {
+      flex:1;padding:0.85rem 1rem;border-radius:12px;
+      background:rgba(0,0,0,0.2);border:1px solid var(--glass-border);
+      color:white;outline:none;
+    }
+    button {
+      padding:0.85rem 1.25rem;background:var(--accent-color);
+      border:none;border-radius:12px;color:#fff;font-weight:600
+    }
+
+    .weather-card {margin-top:1rem;text-align:center}
+    .city-name{font-size:2rem;color:#fff;margin-bottom:0.5rem}
+    
+    .current-weather {
+      display:flex;align-items:center;justify-content:center;
+      gap:1.5rem;margin:2rem 0
+    }
+    .temperature {font-size:4rem;font-weight:bold;color:#fff}
+    .condition-icon{font-size:3.5rem}
+
+    .forecast-grid {
+      display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));
+      gap:1rem;margin-top:2rem
+    }
+    
+    .day-card {background:rgba(255,255,255,0.06);padding:1rem;border-radius:14px;text-align:center}
+
+    .message {
+      padding:1rem;border-radius:14px;margin-top:1.5rem
+    }
+    .loading{color:#fff}
+    .error{color:#fca5a5}
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🌤️ Weather Forecast</h1>
+  
+  <div class="search-box">
+    <input id="cityInput" type="text" placeholder="Enter city (e.g., London)">
+    <button onclick="getWeather()">Search</button>
+  </div>
+
+  <div id="resultContainer"></div>
+</div>
+
+<script>
+// Helper: weather code → description + icon
+function getCondition(code) {
+  const map = {
+    0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",
+    45:"Fog",48:"Rime fog",
+    51:"Light drizzle",61:"Slight rain",63:"Rain",65:"Heavy rain",
+    71:"Snow flurries",73:"Snow",75:"Heavy snow",
+    80:"Rain showers",95:"Thunderstorm"
+  };
+
+  const icons = {
+    "Clear":"☀️","Mainly clear":"🌤️","Partly cloudy":"⛅",
+    "Overcast":"☁️","Fog":"🌫️","Rain":"🌧️","Snow":"❄️","Thunderstorm":"⛈️"
+  };
+
+  const desc = map[code] || "Unknown";
+  
+  let icon;
+  if (desc.includes("Clear")) icon = "☀️";
+  else if (desc.includes("Cloudy") || desc.includes("Mainly clear")) icon = "🌤️";
+  else if (desc.includes("Fog")) icon = "🌫️";
+  else if (desc.includes("Rain") || desc.includes("Drizzle")) icon = "🌧️";
+  else if (desc.includes("Snow")) icon = "❄️";
+  else if (desc.includes("Thunderstorm")) icon = "⛈️";
+  else icon = "❓";
+
+  return { desc, icon };
+}
+
+// Set dynamic background based on weather + day/night
+function setDynamicBackground(conditionDesc, isDay) {
+  const condLower = conditionDesc.toLowerCase();
+  
+  // Determine background style (CSS gradients + subtle SVG overlay)
+  let bg;
+  if (condLower.includes("clear") || condLower.includes("sunny")) {
+    bg = isDay ? 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)' 
+               : 'linear-gradient(135deg, #2b5876 0%, #4e4376 100%)';
+  } else if (condLower.includes("cloudy")) {
+    bg = isDay ? 'linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)' 
+               : 'linear-gradient(135deg, #1a2a6c 0%, #b21f1f 100%)';
+  } else if (condLower.includes("rain") || condLower.includes("drizzle")) {
+    bg = isDay ? 'linear-gradient(135deg, #83a4d4 0%, #b6fbff 100%)' 
+               : 'linear-gradient(135deg, #2c3e50 0%, #000000 100%)';
+  } else if (condLower.includes("snow")) {
+    bg = isDay ? 'linear-gradient(135deg, #edf2f7 0%, #cbd5e1 100%)' 
+               : 'linear-gradient(135deg, #4a4e69 0%, #9a8c98 100%)';
+  } else {
+    bg = 'linear-gradient(135deg, #243b55 0%, #0f172a 100%)';
+  }
+
+  document.body.style.backgroundImage = bg;
+}
+
+async function getWeather() {
+  const cityInput = document.getElementById("cityInput");
+  const resultContainer = document.getElementById("resultContainer");
+
+  const city = cityInput.value.trim();
+  if (!city) {
+    resultContainer.innerHTML = '<div class="message error">Please enter a city name.</div>';
+    return;
+  }
+
+  // Show loading
+  resultContainer.innerHTML = '<div class="message loading">⏳ Loading weather data...</div>';
+
+  try {
+    // Geocode
+    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`);
+    
+    if (!geoRes.ok) throw new Error("City not found");
+    
+    const geoData = await geoRes.json();
+    if (!geoData.results?.[0]) throw new Error(`"${city}" not found`);
+
+    const { latitude, longitude, name, country } = geoData.results[0];
+
+    // Weather forecast
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+      "&current_weather=true" +
+      "&daily=weathercode,temperature_2m_max,temperature_2m_min" +
+      "&timezone=auto";
+
+    const weatherRes = await fetch(weatherUrl);
+    
+    if (!weatherRes.ok) throw new Error("Weather data unavailable");
+
+    const weatherData = await weatherRes.json();
+    const current = weatherData.current_weather;
+    
+    // Determine day/night (using sunrise/sunset if available)
+    const now = new Date();
+    let isDay = true;
+    try {
+      const sr = new Date(weatherData.daily.sunrise?.[0] || now).getHours();
+      const ss = new Date(weatherData.daily.sunset?.[0] || now).getHours();
+      isDay = now.getHours() >= sr && now.getHours() < ss;
+    } catch {}
+
+    // Process
+    const condition = getCondition(current.weathercode);
+    
+    setDynamicBackground(condition.desc, isDay);
+
+    // Forecast array (7 days)
+    const days = (weatherData.daily?.time || []).map((date, i) => ({
+      day: new Date(date).toLocaleDateString('en-US', { weekday: 'short' }),
+      max: Math.round(weatherData.daily.temperature_2m_max[i]),
+      min: Math.round(weatherData.daily.temperature_2m_min[i])
+    })).slice(0, 7);
+
+    // Render result
+    const html = `
+      <div class="weather-card">
+        <div class="city-name">${name}, ${country}</div>
+        
+        <div class="current-weather">
+          <span class="condition-icon">${condition.icon}</span>
+          <div class="temperature">${Math.round(current.temperature)}°C</div>
+        </div>
+        
+        <p style="color:#e2e8f0;margin:1rem 0;">${condition.desc} | Wind: ${current.windspeed.toFixed(1)} m/s</p>
+
+        <div class="weather-details">
+          <div class="detail-item" style="background:rgba(255,255,255,0.06);border-radius:12px;padding:0.75rem 1rem;display:flex;justify-content:space-between;margin-top:1.5rem;">
+            <span>Condition</span><strong>${condition.icon} ${condition.desc}</strong>
+          </div>
+        </div>
+
+        <h3 style="margin-top:2rem;color:#fff;">📅 7-Day Forecast</h3>
+        
+        <div class="forecast-grid">
+          ${days.map(day => `
+            <div class="day-card">
+              <div class="day-name" style="font-weight:600">${day.day}</div>
+              <div>High: ${day.max}°C</div>
+              <div>Low: ${day.min}°C</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    resultContainer.innerHTML = html;
+    
+  } catch (err) {
+    resultContainer.innerHTML = `<div class="message error">⚠️ ${err.message}</div>`;
+  }
+}
+</script>
+
+</body>
+</html>
